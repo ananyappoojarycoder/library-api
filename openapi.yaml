@@ -10,8 +10,9 @@ info:
     * Every error uses the same envelope: `{ "error": { "status", "code", "message", "details?" } }`.
     * An author cannot be deleted while books still reference it.
 servers:
-  - url: http://localhost:3000
-    description: Local development
+  servers:
+  - url: https://library-api-pxhm.onrender.com
+    description: Production server
 tags:
   - name: Authors
   - name: Books

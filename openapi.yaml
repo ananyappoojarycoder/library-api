@@ -1,0 +1,504 @@
+openapi: 3.0.3
+info:
+  title: Library API
+  version: 1.0.0
+  description: |
+    A RESTful API for managing **authors** and the **books** they wrote.
+
+    * All request and response bodies are JSON.
+    * Successful responses wrap their payload in `data` (lists also include `meta` for pagination).
+    * Every error uses the same envelope: `{ "error": { "status", "code", "message", "details?" } }`.
+    * An author cannot be deleted while books still reference it.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: Authors
+  - name: Books
+  - name: System
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        '200':
+          description: The service and database are up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  uptime_seconds: { type: integer, example: 42 }
+
+  /api/authors:
+    get:
+      tags: [Authors]
+      summary: List authors
+      description: Returns authors ordered by name, with pagination and optional name search.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          description: Case-insensitive substring match on the author name
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: A page of authors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Author' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Authors]
+      summary: Create an author
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorInput' }
+            example:
+              name: Chinua Achebe
+              bio: Nigerian novelist and critic.
+              birth_year: 1930
+      responses:
+        '201':
+          description: Author created
+          headers:
+            Location:
+              description: URL of the new author
+              schema: { type: string, example: /api/authors/4 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/authors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AuthorId'
+    get:
+      tags: [Authors]
+      summary: Get one author
+      responses:
+        '200':
+          description: The author
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Authors]
+      summary: Replace an author
+      description: Full replacement. `name` is required; optional fields that are omitted are reset to `null`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorInput' }
+      responses:
+        '200':
+          description: Updated author
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Authors]
+      summary: Partially update an author
+      description: Only the supplied fields change. At least one field is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorPatch' }
+            example:
+              bio: Updated biography text.
+      responses:
+        '200':
+          description: Updated author
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Authors]
+      summary: Delete an author
+      description: Fails with `409` while the author still has books.
+      responses:
+        '204':
+          description: Deleted (no body)
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/authors/{id}/books:
+    parameters:
+      - $ref: '#/components/parameters/AuthorId'
+    get:
+      tags: [Authors]
+      summary: List an author's books
+      description: Accepts the same filters, sorting and pagination as `GET /api/books` (except `author_id`).
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/BookSearch'
+        - $ref: '#/components/parameters/Genre'
+        - $ref: '#/components/parameters/PublishedYear'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: A page of books by this author
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/books:
+    get:
+      tags: [Books]
+      summary: List books
+      description: Filter, sort and paginate books. Filters combine with AND.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/BookSearch'
+        - $ref: '#/components/parameters/Genre'
+        - name: author_id
+          in: query
+          description: Only books by this author
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/PublishedYear'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: A page of books
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Books]
+      summary: Create a book
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookInput' }
+            example:
+              title: Things Fall Apart
+              isbn: 978-0-385-47454-2
+              published_year: 1958
+              genre: Fiction
+              price: 450
+              author_id: 1
+      responses:
+        '201':
+          description: Book created
+          headers:
+            Location:
+              description: URL of the new book
+              schema: { type: string, example: /api/books/6 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/books/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      tags: [Books]
+      summary: Get one book
+      responses:
+        '200':
+          description: The book, with its author nested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Books]
+      summary: Replace a book
+      description: Full replacement. `title` and `author_id` are required; omitted optional fields reset to `null`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookInput' }
+      responses:
+        '200':
+          description: Updated book
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    patch:
+      tags: [Books]
+      summary: Partially update a book
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookPatch' }
+            example:
+              price: 399.99
+      responses:
+        '200':
+          description: Updated book
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Books]
+      summary: Delete a book
+      responses:
+        '204':
+          description: Deleted (no body)
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: 1-based page number
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      description: Items per page
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    AuthorId:
+      name: id
+      in: path
+      required: true
+      description: Author id
+      schema: { type: integer, minimum: 1 }
+    BookId:
+      name: id
+      in: path
+      required: true
+      description: Book id
+      schema: { type: integer, minimum: 1 }
+    BookSearch:
+      name: search
+      in: query
+      description: Case-insensitive substring match on the book title
+      schema: { type: string, maxLength: 100 }
+    Genre:
+      name: genre
+      in: query
+      description: Exact genre, case-insensitive
+      schema: { type: string, maxLength: 50 }
+    PublishedYear:
+      name: published_year
+      in: query
+      description: Exact publication year
+      schema: { type: integer, minimum: 1000, maximum: 9999 }
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [id, title, published_year, price, created_at]
+        default: id
+    Order:
+      name: order
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+
+  schemas:
+    Author:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: R. K. Narayan }
+        bio: { type: string, nullable: true, example: Indian novelist known for the fictional town of Malgudi. }
+        birth_year: { type: integer, nullable: true, example: 1906 }
+        book_count: { type: integer, description: Number of books by this author, example: 2 }
+        created_at: { type: string, format: date-time, example: '2026-12-15T12:30:45.123Z' }
+        updated_at: { type: string, format: date-time, example: '2026-12-15T12:30:45.123Z' }
+    AuthorInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        bio: { type: string, nullable: true, minLength: 1, maxLength: 2000 }
+        birth_year: { type: integer, nullable: true, minimum: 1000, description: Cannot be in the future }
+    AuthorPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        bio: { type: string, nullable: true, minLength: 1, maxLength: 2000 }
+        birth_year: { type: integer, nullable: true, minimum: 1000 }
+    AuthorResponse:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Author' }
+
+    Book:
+      type: object
+      properties:
+        id: { type: integer, example: 3 }
+        title: { type: string, example: Pride and Prejudice }
+        isbn: { type: string, nullable: true, description: ISBN-10 or ISBN-13 stored without hyphens, example: '9780141439518' }
+        published_year: { type: integer, nullable: true, example: 1813 }
+        genre: { type: string, nullable: true, example: Romance }
+        price: { type: number, nullable: true, example: 399 }
+        author:
+          type: object
+          properties:
+            id: { type: integer, example: 2 }
+            name: { type: string, example: Jane Austen }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    BookInput:
+      type: object
+      required: [title, author_id]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        isbn: { type: string, nullable: true, description: 'ISBN-10 or ISBN-13, hyphens allowed. Must be unique.' }
+        published_year: { type: integer, nullable: true, minimum: 1000 }
+        genre: { type: string, nullable: true, minLength: 1, maxLength: 50 }
+        price: { type: number, nullable: true, minimum: 0, maximum: 100000, description: At most 2 decimal places }
+        author_id: { type: integer, minimum: 1, description: Must reference an existing author }
+    BookPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        isbn: { type: string, nullable: true }
+        published_year: { type: integer, nullable: true, minimum: 1000 }
+        genre: { type: string, nullable: true, minLength: 1, maxLength: 50 }
+        price: { type: number, nullable: true, minimum: 0, maximum: 100000 }
+        author_id: { type: integer, minimum: 1 }
+    BookResponse:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Book' }
+    BookList:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Book' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    PaginationMeta:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 10 }
+        total: { type: integer, description: Total items matching the query, example: 25 }
+        total_pages: { type: integer, example: 3 }
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            status: { type: integer, example: 400 }
+            code:
+              type: string
+              description: Stable machine-readable code
+              enum:
+                - VALIDATION_ERROR
+                - INVALID_BODY
+                - INVALID_JSON
+                - INVALID_PARAMETER
+                - NOT_FOUND
+                - ROUTE_NOT_FOUND
+                - CONFLICT
+                - UNPROCESSABLE_ENTITY
+                - PAYLOAD_TOO_LARGE
+                - INTERNAL_ERROR
+            message: { type: string, example: Request validation failed }
+            details:
+              type: array
+              description: Field-level problems, when applicable
+              items:
+                type: object
+                properties:
+                  field: { type: string, example: title }
+                  message: { type: string, example: is required }
+
+  responses:
+    BadRequest:
+      description: Malformed JSON, invalid parameter, or failed validation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              status: 400
+              code: VALIDATION_ERROR
+              message: Request validation failed
+              details:
+                - { field: title, message: is required }
+                - { field: price, message: must be >= 0 }
+    NotFound:
+      description: The resource does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { status: 404, code: NOT_FOUND, message: Book with id 99 not found }
+    Conflict:
+      description: Duplicate unique value, or the operation conflicts with related records
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              status: 409
+              code: CONFLICT
+              message: A book with this ISBN already exists
+              details:
+                - { field: isbn, message: must be unique }
+    Unprocessable:
+      description: The body is valid JSON but references something that does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              status: 422
+              code: UNPROCESSABLE_ENTITY
+              message: Referenced author does not exist
+              details:
+                - { field: author_id, message: author 99 does not exist }

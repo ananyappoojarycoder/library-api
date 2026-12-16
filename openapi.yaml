@@ -12,6 +12,8 @@ info:
 servers:
   - url: https://library-api-pxhm.onrender.com
     description: Production server
+  - url: http://localhost:3000
+    description: Local development
 tags:
   - name: Authors
   - name: Books
